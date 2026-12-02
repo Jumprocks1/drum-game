@@ -1,4 +1,12 @@
 param(
+    [ArgumentCompleter({
+        param($commandName, $parameterName, $wordToComplete, $commandAst, $fakeBoundParameters)
+        $targetPath = "../drum-game-private/resources/dtx-exports"
+        $folders = gci $targetPath -Directory -Filter '*-dtx' | sort LastWriteTime -Descending
+        return $folders |
+            %{ $_.Name -replace '-dtx$', '' } |
+            ?{ $_ -like "$wordToComplete*" }
+    })]
     [Parameter(Mandatory)][string]$BjsonName
 )
 $ErrorActionPreference = "Stop"
@@ -45,12 +53,12 @@ $sha1 = (Get-FileHash -Algorithm SHA1 $zipTarget).Hash
 
 $headers.Authorization = $uploadAuthToken
 $filenameLeaf = Split-Path $zipTarget -Leaf
-$headers["X-Bz-File-Name"] = [uri]::EscapeUriString($filenameLeaf)
+$headers["X-Bz-File-Name"] = [uri]::EscapeDataString($filenameLeaf)
 $headers["Content-Type"] = "b2/x-auto"
 $headers["X-Bz-Content-Sha1"] = $sha1
 
 $uploadRes = irm -Uri $uploadUrl -Headers $headers -SkipHeaderValidation -Method Post -InFile $zipTarget
-$uploadedFilename = [uri]::EscapeUriString($uploadRes.fileName)
+$uploadedFilename = [uri]::EscapeDataString($uploadRes.fileName)
 
 $downloadUrlBase = $auth.apiInfo.storageApi.downloadUrl
 $downloadUrl = "$downloadUrlBase/file/$bucketName/$uploadedFilename"
@@ -65,5 +73,9 @@ $dtxJson.maps = @(@{
 $dtxJson | ConvertTo-Json -depth 10 | Out-File $dtxJsonPath -NoNewLine
 
 # force git to recheck the file
-git rm --cached ../resources/maps/$BjsonName
+# the bjsonNameLeaf part is for secondary difficulties (if they happen to exist)
+# separate commands since git throws error when they don't match (and skips the other parts too)
+git rm --cached ../resources/maps/$BjsonName 
+git rm --cached "../resources/maps/$bjsonNameLeaf-*.bjson"
 git add $dtxJsonPath ../resources/maps/$BjsonName
+git add "../resources/maps/$bjsonNameLeaf-*.bjson"
